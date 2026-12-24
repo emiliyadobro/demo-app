@@ -1,0 +1,69 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to deploy, e.g. v0.1.3
+        required: true
+        type: string
+
+# No job here needs the repo or its token: the image is public.
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify signature and resolve digest
+        id: verify
+        env:
+          VERSION: ${{ inputs.version }} # via env, so input can't inject shell code
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main
+        run: |
+          [[ "$VERSION" =~ ^v0\.1\.[0-9]+$ ]] || { echo "::error::Bad version: expected v0.1.N"; exit 1; }
+          digest=$(cosign verify "${IMAGE}:${VERSION}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "$IDENTITY" \
+            | jq -r '.[0].critical.image."docker-manifest-digest"')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest found"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Verified ${VERSION} = ${digest}" >> "$GITHUB_STEP_SUMMARY"
+
+  staging:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      # Stand-in for a real staging deploy: run the image here and smoke-test it.
+      - name: Smoke-test the image
+        env:
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          docker run -d --name demo-app -p 127.0.0.1:8080:8080 "${IMAGE}@${DIGEST}"
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
+          got=$(curl -fsS http://127.0.0.1:8080/ | jq -r .version)
+          [[ "$got" == "$VERSION" ]] || { echo "::error::Running $got, expected $VERSION"; exit 1; }
+          echo "Staging OK: running $got" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    needs: [verify, staging]
+    runs-on: ubuntu-latest
+    environment: production # pauses here until a reviewer approves
+    steps:
+      - name: Deploy (simulated)
+        env:
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: echo "Would deploy ${VERSION} (${IMAGE}@${DIGEST}) to production" | tee -a "$GITHUB_STEP_SUMMARY"
