@@ -72,10 +72,12 @@ func rootHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]string{
+	if err := json.NewEncoder(w).Encode(map[string]string{
 		"version": version,
 		"pod":     pod,
-	})
+	}); err != nil {
+		log.Printf("write response: %v", err)
+	}
 
 	requestDuration.Observe(time.Since(start).Seconds())
 	requestsTotal.WithLabelValues(strconv.Itoa(code)).Inc()
@@ -83,7 +85,9 @@ func rootHandler(w http.ResponseWriter, r *http.Request) {
 
 func healthzHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintln(w, "ok")
+	if _, err := fmt.Fprintln(w, "ok"); err != nil {
+		log.Printf("write healthz: %v", err)
+	}
 }
 
 func newMux() *http.ServeMux {

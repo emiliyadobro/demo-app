@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 )
 
@@ -20,8 +19,8 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestRootReturnsVersionAndPod(t *testing.T) {
-	os.Unsetenv("ERROR_RATE")
-	os.Unsetenv("LATENCY_MS")
+	t.Setenv("ERROR_RATE", "")
+	t.Setenv("LATENCY_MS", "")
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	w := httptest.NewRecorder()
@@ -45,8 +44,7 @@ func TestRootReturnsVersionAndPod(t *testing.T) {
 }
 
 func TestErrorRateAlwaysFails(t *testing.T) {
-	os.Setenv("ERROR_RATE", "1.0")
-	defer os.Unsetenv("ERROR_RATE")
+	t.Setenv("ERROR_RATE", "1.0")
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	w := httptest.NewRecorder()
