@@ -3,16 +3,31 @@ name: Release
 on:
   push:
     branches: [main]
+    # Only release when something that ends up in the image changes.
+    paths:
+      - '**.go'
+      - go.mod
+      - go.sum
+      - Dockerfile
 
 # Default for every job: read-only. Jobs opt in to more below.
 permissions:
   contents: read
 
+# Never cancel a release halfway through; the next one waits.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
