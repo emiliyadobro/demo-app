@@ -75,7 +75,7 @@ func rootHandler(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(map[string]string{
 		"version": version,
 		"pod":     pod,
-		"message": "deployed with GitOps",
+		"message": "Promoted by Kargo",
 	}); err != nil {
 		log.Printf("write response: %v", err)
 	}
